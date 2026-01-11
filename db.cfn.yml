@@ -1,6 +1,7 @@
-AWSTemplateFormatVersion: '2010-09-09'
+---
+AWSTemplateFormatVersion: 2010-09-09
 
-# Database stack creation prerequisite:  first create a VPC stack.
+# Database stack creation prerequisite:  First create a VPC stack - see README for more info
 Parameters:
 
   NetworkStackName:
@@ -21,8 +22,8 @@ Parameters:
     ConstraintDescription: Name must begin with a letter and contain only alphanumeric characters.
 
   DatabasePassword:
-    Default: 0bee082a464
-    NoEcho: 'true'
+    Default: 0bd3e082aA46z
+    NoEcho: true
     Type: String
     Description: Database admin account password
     MinLength: 6
@@ -48,13 +49,14 @@ Parameters:
     ConstraintDescription: Enter a size of at least 5 GB
 
   DatabaseEngine:
-    Default: mysql
+    Default: postgres
     Type: String
-    Description: Database engine, MySQL or PostgreSQL
+    Description: Database engines - PostgreSQL, MariaDB or MySQL
     ConstraintDescription: Choose an engine from the drop down
     AllowedValues:
-      - mysql
       - postgres
+      - mariadb
+      - mysql
 
   EncryptionAtRest:
     Default: false
@@ -68,29 +70,32 @@ Parameters:
   DatabaseInstanceClass:
     Default: db.t2.micro
     Type: String
-    Description: Database instance class, e.g. db.t2.micro (free tier)
-    ConstraintDescription: Choose an instance class from the drop down
+    Description: "Database instance class, e.g. db.t2.micro (free tier) - Engine support: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.DBInstanceClass.html"
+    ConstraintDescription: DB instance class not supported
     AllowedValues:
       - db.t2.micro
       - db.t2.small
       - db.t2.medium
       - db.t2.large
+      - db.t2.xlarge
+      - db.t2.2xlarge
       - db.m4.large
       - db.m4.xlarge
       - db.m4.2xlarge
       - db.m4.4xlarge
       - db.m4.10xlarge
-      - db.r3.large
-      - db.r3.xlarge
-      - db.r3.2xlarge
-      - db.r3.4xlarge
-      - db.r3.8xlarge
+      - db.m4.16xlarge
+      - db.r4.large
+      - db.r4.xlarge
+      - db.r4.2xlarge
+      - db.r4.4xlarge
+      - db.r4.8xlarge
+      - db.r4.16xlarge
 
   EnvironmentName:
     Description: Environment name, either dev or prod.
     Type: String
-    MinLength: 1
-    MaxLength: 255
+    Default: dev
     AllowedValues:
       - dev
       - prod
@@ -98,17 +103,16 @@ Parameters:
 
 Conditions:
 
-  CreateProdEnv: !Equals [ !Ref EnvironmentName, prod ]
+  IsProd: !Equals [ !Ref EnvironmentName, prod ]
 
 Resources:
 
   Database:
     Type: AWS::RDS::DBInstance
     Properties:
-      DBSubnetGroupName: !Ref DbSubnetGroup
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
       VPCSecurityGroups:
-      - !ImportValue
-          "Fn::Sub": "${NetworkStackName}-DatabaseGroupID"
+        - Fn::ImportValue: !Sub "${NetworkStackName}-DatabaseGroupID"
       Engine: !Ref DatabaseEngine
       DBName: !Ref DatabaseName
       MasterUsername: !Ref DatabaseUser
@@ -116,18 +120,24 @@ Resources:
       DBInstanceClass: !Ref DatabaseInstanceClass
       AllocatedStorage: !Ref DatabaseSize
       StorageType: gp2
-      MultiAZ: !If [ CreateProdEnv, true, false ]
+      MultiAZ: !If [ IsProd, true, false ]
       StorageEncrypted: !Ref EncryptionAtRest
+      CopyTagsToSnapshot: true
+      Tags:
+      - Key: Name
+        Value: !Ref "AWS::StackName"
+    DependsOn: DatabaseSubnetGroup
 
-  DbSubnetGroup:
+  DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
-      DBSubnetGroupDescription: RDS DB subnet group
+      DBSubnetGroupDescription: Database subnet group
       SubnetIds:
-      - !ImportValue
-          "Fn::Sub": "${NetworkStackName}-PrivateSubnet1ID"
-      - !ImportValue
-          "Fn::Sub": "${NetworkStackName}-PrivateSubnet2ID"
+      - Fn::ImportValue: !Sub "${NetworkStackName}-PrivateSubnet1ID"
+      - Fn::ImportValue: !Sub "${NetworkStackName}-PrivateSubnet2ID"
+      Tags:
+      - Key: Name
+        Value: !Ref "AWS::StackName"
 
 Outputs:
 
